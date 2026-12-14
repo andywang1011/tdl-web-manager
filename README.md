@@ -9,8 +9,8 @@
 ## 功能特性
 
 - **Telegram 登录**：支持二维码扫码登录与手机号 + 2FA 登录，登录过程输出实时回显
-- **授权状态检查**：两条链并存——页面进入时经 `/api/status?verify=1` 调用 `tdl chat ls --filter false` 校验；顶栏账号信息经 `/api/account` 调用 `tdl whoami -v`，其 `authorized` 为 false 时同样判定会话失效并跳转登录页
-- **账号信息展示**：通过 tdl `whoami` 扩展实时读取当前会话的 ID / Username（不显示手机号），同时承担会话有效性判定
+- **授权状态检查**：统一通过 `/api/account` 调用 `tdl whoami -v` 实时校验会话有效性，`authorized=false` 时跳转登录页（不再使用 `chat ls`）
+- **账号信息展示**：同一次 `whoami` 调用一并读取当前会话的 ID / Username（不显示手机号），校验与展示共用同一接口
 - **下载任务管理**：批量提交消息链接，异步下载，任务列表持久化
 - **进度与日志**：按文件解析下载进度，任务详情 3 秒自动刷新，可点击任务 ID 收起/展开
 - **真实文件名**：将 tdl 落盘的 `<频道ID>_<消息ID>_文件名` 还原为真实文件名展示
@@ -165,8 +165,8 @@ docker compose logs -f
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/status` | 会话文件、命名空间、代理等状态；`?verify=1` 调用 `tdl chat ls --filter false` 做在线授权校验 |
-| GET | `/api/account` | 调用 `tdl whoami -v` 实时查询账号 ID / Username，同时以 `authorized` 判定会话有效性 |
+| GET | `/api/status` | 会话文件、命名空间、代理等本地状态（不做在线授权校验） |
+| GET | `/api/account` | 调用 `tdl whoami -v` 实时查询账号 ID / Username，并以 `authorized` 判定会话有效性（唯一登录态校验入口） |
 | POST | `/api/login` | 发起登录，`mode=qr` 或 `code` |
 | GET | `/api/login/qr` | 获取最新二维码 |
 | GET | `/api/login/prompt` | 获取登录过程提示 |
@@ -255,7 +255,7 @@ python src/server.py
 在 `.env` 中设置 `TDL_AUTH_PASSWORD`，重建容器后使用设置的密码登录。
 
 **Q：登录状态检查显示未登录？**
-会话可能已失效，点击「重新登录」完成扫码或 2FA。登录态由两条链实时校验：页面守卫用 `tdl chat ls --filter false`，顶栏账号信息用 `tdl whoami -v`（失效时同样跳转登录页），均不依赖持久化缓存。
+会话可能已失效，点击「重新登录」完成扫码或 2FA。登录态统一通过 `tdl whoami -v`（`/api/account`）实时校验，不依赖持久化缓存；`authorized=false` 时自动跳转登录页。
 
 **Q：看不到账号 ID / Username？**
 确认 `bin/tdl-whoami` 已正确放置。账号信息依赖 whoami 扩展实时读取当前会话。

@@ -131,7 +131,7 @@ function startPolling() {
   succeeded = false;
 
   // 只轮询登录进度（二维码/输入提示/日志），登录成功与否由后端退出码判定，
-  // 不再反复调用 chat ls 做在线校验。
+  // 登录态后续统一由 /api/account（whoami）校验。
   pollTimer = setInterval(async () => {
     try {
       const p = await api("/api/login/prompt");
@@ -182,7 +182,7 @@ function startPolling() {
   setMode("qr");
   $("btn-submit-input").disabled = true;
   try {
-    const d = await api("/api/status?verify=1&_=" + Date.now());
+    const d = await api("/api/account?_=" + Date.now());
     if (d.authorized === true) {
       $("auth-status").textContent = "已登录，正在跳转到任务管理...";
       location.replace("/tasks");

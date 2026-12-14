@@ -9,8 +9,8 @@ async function guardAuth() {
   };
   setStatus("正在校验登录状态...");
   try {
-    // 加时间戳避免缓存，verify=1 触发调用 tdl chat ls --filter false
-    const res = await fetch("/api/status?verify=1&_=" + Date.now());
+    // 统一用 whoami 校验（/api/account）：一次调用既判定会话有效性又拿账号信息
+    const res = await fetch("/api/account?_=" + Date.now());
     // 访问鉴权会话过期（401）优先跳鉴权入口，而非 Telegram 登录页
     if (res.status === 401) {
       location.replace("/gate?next=" + encodeURIComponent(location.pathname));
@@ -18,7 +18,7 @@ async function guardAuth() {
     }
     const data = await res.json();
     if (data.authorized === true) {
-      setStatus("正在加载账号信息...");
+      setStatus("已登录");
       return true;
     }
     setStatus("未登录，正在跳转到登录页...");

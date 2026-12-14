@@ -2,7 +2,7 @@
 """tdl Web 管理框架（基础版）。
 
 本服务通过子进程调用 tdl 官方 CLI 二进制，提供三类能力：
-    1. 登录状态检查（GET /api/status）
+    1. 登录状态检查与账号信息（GET /api/account，统一走 tdl whoami -v）
     2. 二维码登录（POST /api/login）
     3. 下载任务管理（POST /api/download、GET /api/tasks 等）
 
@@ -26,7 +26,7 @@ import uuid
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs, quote
+from urllib.parse import urlparse, quote
 
 # ---------------------------------------------------------------------------
 # 配置：全部来自环境变量，与 docker-compose.yml 保持一致
@@ -62,8 +62,8 @@ CSRF_ORIGIN_CHECK = os.environ.get("TDL_CSRF_ORIGIN_CHECK", "1").strip() != "0"
 # 单个请求体最大字节数：超限直接 413，避免未认证请求用超大 body 消耗内存/带宽
 MAX_BODY = 64 * 1024
 # 网络层 DoS 防护：单请求 socket 超时 + 最大并发工作线程数
-# 注意：超时须大于在线校验 verify_online 的最长耗时，否则会误伤正常校验请求
-SOCKET_TIMEOUT = 30       # 秒：放慢/停滞连接超时（verify_online 上限 20s，留余量）
+# 注意：超时须大于 whoami 账号查询的最长耗时，否则会误伤正常校验请求
+SOCKET_TIMEOUT = 30       # 秒：放慢/停滞连接超时（whoami 上限 20s，留余量）
 MAX_WORKERS = 32          # 并发处理请求上限，超限返回 503
 
 for _dir in (DATA_DIR, DOWNLOAD_DIR, LOG_DIR):
@@ -334,33 +334,6 @@ def check_session_files():
         if _is_bolt_db(path):
             files.append({"name": path.name, "size": path.stat().st_size})
     return files
-
-
-def verify_online(timeout=20):
-    """调用 tdl chat ls --filter false 做服务端授权校验。
-
-    返回 (authorized, detail)。username/password 等凭据来自本地会话。
-    --filter false 让命令不枚举会话，只验证授权，输出更稳定。
-    """
-    cmd = _tdl_base_args() + ["chat", "ls", "--filter", "false"]
-    try:
-        proc = subprocess.run(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            errors="replace",
-            timeout=timeout,
-        )
-    except subprocess.TimeoutExpired:
-        return False, "verify timeout"
-    except OSError as exc:
-        return False, f"spawn error: {exc}"
-
-    output = (proc.stdout or "").strip()
-    if proc.returncode == 0:
-        return True, output[:2000]
-    return False, output[:2000]
 
 
 def get_account(timeout=20):
@@ -645,7 +618,7 @@ def get_login_prompt():
         "running": _login_state["running"],
         "exited": _login_state["started_at"] is not None and not _login_state["running"],
         # 登录进程退出码：0 表示登录成功。前端据此判断是否需要跳转，
-        # 无需反复调用 chat ls 做在线校验。
+        # 登录态后续统一由 /api/account（whoami）校验。
         "exit_code": _login_state["exit_code"],
     }
 
@@ -933,7 +906,6 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urlparse(self.path)
         path = parsed.path
-        query = parse_qs(parsed.query)
 
         if not self._require_auth(path):
             return
@@ -973,18 +945,13 @@ class Handler(BaseHTTPRequestHandler):
             self._serve_static("style.css")
             return
         if path == "/api/status":
-            result = {
+            # 纯状态查询；登录态校验统一走 /api/account（whoami）
+            self._send(200, {
                 "namespace": NAMESPACE,
                 "proxy": PROXY or None,
                 "session_files": check_session_files(),
                 "has_session": len(check_session_files()) > 0,
-                "authorized": None,
-            }
-            if query.get("verify", [""])[0] == "1":
-                ok, detail = verify_online()
-                result["authorized"] = ok
-                result["verify_detail"] = detail
-            self._send(200, result)
+            })
             return
         if path == "/api/login/qr":
             self._send(200, get_latest_qr())
