@@ -12,6 +12,8 @@
     - 任务与日志写入 data 目录，随容器卷持久化。
 """
 
+import base64
+import binascii
 import hmac
 import json
 import os
@@ -40,6 +42,15 @@ NAMESPACE = os.environ.get("TDL_NAMESPACE", "default").strip() or "default"
 
 LOG_DIR = DATA_DIR / "logs"
 TASKS_FILE = DATA_DIR / "tasks.json"
+# JSON 文件源（官方客户端导出的聊天记录）上传目录，随 data 卷持久化并映射进容器
+IMPORT_DIR = DATA_DIR / "imports"
+
+# 下载默认参数：每任务线程数与并发任务数，与 tdl 0.20.4 默认值区分（这里主动设为 8 / 2）
+DEFAULT_THREADS = 8
+DEFAULT_LIMIT = 2
+# 参数合法范围，防止异常值传给 tdl
+THREADS_RANGE = (1, 32)
+LIMIT_RANGE = (1, 16)
 
 # ── 访问鉴权 ──────────────────────────────────────────────────────────
 # 密码由 compose 通过 TDL_AUTH_PASSWORD 注入，不写死在代码或镜像里。
@@ -61,12 +72,14 @@ CSRF_ORIGIN_CHECK = os.environ.get("TDL_CSRF_ORIGIN_CHECK", "1").strip() != "0"
 
 # 单个请求体最大字节数：超限直接 413，避免未认证请求用超大 body 消耗内存/带宽
 MAX_BODY = 64 * 1024
+# JSON 文件上传上限（单独放宽，仍设硬上限防止 DoS）
+MAX_UPLOAD = 20 * 1024 * 1024
 # 网络层 DoS 防护：单请求 socket 超时 + 最大并发工作线程数
 # 注意：超时须大于 whoami 账号查询的最长耗时，否则会误伤正常校验请求
 SOCKET_TIMEOUT = 30       # 秒：放慢/停滞连接超时（whoami 上限 20s，留余量）
 MAX_WORKERS = 32          # 并发处理请求上限，超限返回 503
 
-for _dir in (DATA_DIR, DOWNLOAD_DIR, LOG_DIR):
+for _dir in (DATA_DIR, DOWNLOAD_DIR, LOG_DIR, IMPORT_DIR):
     _dir.mkdir(parents=True, exist_ok=True)
 
 # ---------------------------------------------------------------------------
@@ -626,13 +639,57 @@ def get_login_prompt():
 # ---------------------------------------------------------------------------
 # 下载任务管理
 # ---------------------------------------------------------------------------
-def create_task(urls):
-    """创建下载任务并异步执行。urls 为消息链接字符串列表。"""
+def _clamp_int(value, default, bounds):
+    """把用户输入规整为合法整数，越界时收敛到边界，非法时用默认值。"""
+    try:
+        n = int(value)
+    except (TypeError, ValueError):
+        return default
+    lo, hi = bounds
+    return max(lo, min(hi, n))
+
+
+def _normalize_dl_options(opts):
+    """规整下载参数：线程、并发、跳过相同、反序、相册、Takeout、JSON 文件源。
+
+    仅接受已知布尔开关与合法路径的 import 文件名，避免把任意字符串拼进命令。
+    """
+    opts = opts if isinstance(opts, dict) else {}
+    files = []
+    raw_files = opts.get("files")
+    if isinstance(raw_files, list):
+        for name in raw_files:
+            if not isinstance(name, str):
+                continue
+            # 只接受 basename，且必须位于 IMPORT_DIR 内，防路径穿越
+            base = Path(name).name
+            if not base:
+                continue
+            candidate = (IMPORT_DIR / base).resolve()
+            if candidate.parent != IMPORT_DIR.resolve() or not candidate.is_file():
+                continue
+            files.append(str(candidate))
+    return {
+        "threads": _clamp_int(opts.get("threads"), DEFAULT_THREADS, THREADS_RANGE),
+        "limit": _clamp_int(opts.get("limit"), DEFAULT_LIMIT, LIMIT_RANGE),
+        "skip_same": bool(opts.get("skip_same", True)),
+        "desc": bool(opts.get("desc", False)),
+        "group": bool(opts.get("group", False)),
+        "takeout": bool(opts.get("takeout", False)),
+        "files": files,
+    }
+
+
+def create_task(urls, options=None):
+    """创建下载任务并异步执行。urls 为消息链接列表，options 为下载参数。"""
+    dl = _normalize_dl_options(options)
     task_id = str(uuid.uuid4())
     log_file = LOG_DIR / f"{task_id}.log"
     task = {
         "id": task_id,
         "urls": urls,
+        "options": {k: v for k, v in dl.items() if k != "files"},
+        "files": [Path(p).name for p in dl["files"]],
         "status": "pending",
         "created_at": _now(),
         "started_at": None,
@@ -670,7 +727,18 @@ def create_task(urls):
         command = ["dl"]
         for url in urls:
             command += ["-u", url]
+        for file_path in dl["files"]:
+            command += ["-f", file_path]
         command += ["-d", str(DOWNLOAD_DIR)]
+        command += ["-t", str(dl["threads"]), "-l", str(dl["limit"])]
+        if dl["skip_same"]:
+            command.append("--skip-same")
+        if dl["desc"]:
+            command.append("--desc")
+        if dl["group"]:
+            command.append("--group")
+        if dl["takeout"]:
+            command.append("--takeout")
 
         code = _run_tdl(command, append_log)
 
@@ -855,8 +923,9 @@ class Handler(BaseHTTPRequestHandler):
         self._send(403, {"error": "cross-origin request blocked"})
         return True
 
-    def _json_body(self):
+    def _json_body(self, max_bytes=None):
         """读取 JSON 请求体；返回 None 表示已发送错误响应，调用方须立即返回。"""
+        limit = max_bytes if max_bytes is not None else MAX_BODY
         raw = self.headers.get("Content-Length", "0") or "0"
         try:
             length = int(raw)
@@ -869,10 +938,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, {"error": "invalid content-length"})
             return None
         # 超限：不读取 body，直接拒绝并关闭连接，避免大 body 消耗内存/带宽（DoS）
-        if length > MAX_BODY:
+        if length > limit:
             self.close_connection = True
             self._send(413, {"error": "payload too large",
-                             "max_bytes": MAX_BODY})
+                             "max_bytes": limit})
             return None
         if length == 0:
             return {}
@@ -998,7 +1067,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         path = urlparse(self.path).path
-        body = self._json_body()
+        # 上传接口用放宽后的上限（base64 会膨胀约 1/3，预留余量）
+        body_limit = int(MAX_UPLOAD * 1.4) + 4096 if path == "/api/upload" else MAX_BODY
+        body = self._json_body(max_bytes=body_limit)
         if body is None:  # 超限时 _json_body 已发送 413，立即结束
             return
 
@@ -1059,16 +1130,61 @@ class Handler(BaseHTTPRequestHandler):
             ok, msg = send_login_input(text)
             self._send(200 if ok else 409, {"ok": ok, "message": msg})
             return
+        if path == "/api/upload":
+            name = body.get("name")
+            data_b64 = body.get("data")
+            if not isinstance(name, str) or not name.strip():
+                self._send(400, {"error": "name is required"})
+                return
+            if not isinstance(data_b64, str) or not data_b64:
+                self._send(400, {"error": "data is required"})
+                return
+            # 只保留安全 basename：去路径、限制字符集，防路径穿越
+            safe = re.sub(r"[^A-Za-z0-9._-]", "_", Path(name.strip()).name)
+            if not safe.lower().endswith(".json"):
+                safe += ".json"
+            try:
+                raw = base64.b64decode(data_b64, validate=True)
+            except (binascii.Error, ValueError):
+                self._send(400, {"error": "invalid base64 data"})
+                return
+            if len(raw) == 0:
+                self._send(400, {"error": "empty file"})
+                return
+            if len(raw) > MAX_UPLOAD:
+                self._send(413, {"error": "file too large",
+                                 "max_bytes": MAX_UPLOAD})
+                return
+            # 校验内容确为合法 JSON（tdl -f 需要官方导出的 JSON）
+            try:
+                json.loads(raw.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                self._send(400, {"error": "file is not valid JSON"})
+                return
+            # 同名覆盖：先写临时文件再原子替换，避免写坏
+            target = IMPORT_DIR / safe
+            tmp = IMPORT_DIR / (safe + ".tmp")
+            try:
+                tmp.write_bytes(raw)
+                os.replace(str(tmp), str(target))
+            except OSError as exc:
+                self._send(500, {"error": f"save failed: {exc}"})
+                return
+            self._send(200, {"ok": True, "file": safe, "size": len(raw)})
+            return
+
         if path == "/api/download":
-            urls = body.get("urls")
-            if not isinstance(urls, list) or not urls:
-                self._send(400, {"error": "urls must be a non-empty array"})
+            raw_urls = body.get("urls")
+            urls = []
+            if isinstance(raw_urls, list):
+                urls = [str(u).strip() for u in raw_urls if str(u).strip()]
+            options = body.get("options")
+            dl = _normalize_dl_options(options)
+            # 允许仅用 JSON 文件源（合并下载）或仅用链接，二者至少其一
+            if not urls and not dl["files"]:
+                self._send(400, {"error": "urls 与 files 至少提供一个"})
                 return
-            urls = [str(u).strip() for u in urls if str(u).strip()]
-            if not urls:
-                self._send(400, {"error": "urls is empty"})
-                return
-            task_id = create_task(urls)
+            task_id = create_task(urls, options)
             self._send(202, {"task_id": task_id, "status": "pending"})
             return
         self._send(404, {"error": "not found"})

@@ -395,6 +395,62 @@ table.progress-table th, table.progress-table td { padding: 6px 8px; }
   #input-section .row button, #input-section .row input { width: 100%; }
 }
 
+/* ---- 下载高级选项 ---- */
+.advanced {
+  margin-top: 10px;
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius-control);
+}
+.advanced > summary {
+  cursor: pointer;
+  padding: 8px 10px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  list-style: none;
+}
+.advanced > summary::-webkit-details-marker { display: none; }
+.advanced > summary::before { content: "▸ "; }
+.advanced[open] > summary::before { content: "▾ "; }
+.advanced[open] > summary { border-bottom: 1px solid var(--border-soft); }
+.advanced-body { padding: 4px 10px 12px; }
+.field-grid {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 8px 10px;
+  margin: 8px 0;
+}
+.field-grid label { margin: 0; }
+input[type="number"] {
+  width: 100%;
+  max-width: 96px;
+  padding: 6px 8px;
+  font-size: 13px;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-control);
+}
+.check-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0;
+}
+.json-upload { margin-top: 10px; }
+.json-upload label { margin: 0 0 6px; }
+.json-upload input[type="file"] {
+  width: 100%; font-size: 12px; color: var(--muted-foreground);
+}
+.uploaded-files {
+  margin-top: 6px; font-size: 12px; color: var(--muted-foreground);
+  word-break: break-all;
+}
+@media (max-width: 380px) {
+  .check-grid { grid-template-columns: 1fr; }
+}
+
 /* 减少动效偏好：关闭全部 transition / animation */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

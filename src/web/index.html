@@ -62,6 +62,30 @@
         <div class="card-head"><h2>提交下载</h2></div>
         <label for="urls">Telegram 消息链接，每行一个</label>
         <textarea id="urls" rows="4" placeholder="https://t.me/channel/123"></textarea>
+
+        <details class="advanced" id="advanced-options">
+          <summary>高级选项</summary>
+          <div class="advanced-body">
+            <div class="field-grid">
+              <label for="opt-threads">每任务线程数</label>
+              <input type="number" id="opt-threads" min="1" max="32" value="8">
+              <label for="opt-limit">并发任务数</label>
+              <input type="number" id="opt-limit" min="1" max="16" value="2">
+            </div>
+            <div class="check-grid">
+              <label class="inline"><input type="checkbox" id="opt-skip-same" checked> 跳过相同文件</label>
+              <label class="inline"><input type="checkbox" id="opt-desc"> 反序下载</label>
+              <label class="inline"><input type="checkbox" id="opt-group"> 相册/组合消息</label>
+              <label class="inline"><input type="checkbox" id="opt-takeout"> Takeout 会话</label>
+            </div>
+            <div class="json-upload">
+              <label for="json-file">合并下载：官方客户端导出的 JSON（可多选）</label>
+              <input type="file" id="json-file" accept=".json,application/json" multiple>
+              <div id="uploaded-files" class="uploaded-files" aria-live="polite">未上传 JSON 文件。</div>
+            </div>
+          </div>
+        </details>
+
         <div class="row">
           <button id="btn-download" class="primary">提交下载</button>
         </div>

@@ -64,23 +64,94 @@ async function loadAccount() {
 }
 
 // ---- 提交下载 ----
+// 已上传成功的 JSON 文件名（供合并下载 -f 使用）
+let uploadedFiles = [];
+
+// 把 File 读为 base64（不含 data URL 前缀）
+function readAsBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+    reader.onerror = () => reject(new Error("读取文件失败：" + file.name));
+    reader.readAsDataURL(file);
+  });
+}
+
+// 上传用户在文件框里选中的 JSON；返回服务端保存后的文件名列表
+async function uploadJsonFiles(out) {
+  const input = $("json-file");
+  const files = Array.from(input.files || []);
+  const saved = [];
+  for (const file of files) {
+    out.textContent = "正在上传 " + file.name + " ...";
+    const data = await readAsBase64(file);
+    const res = await api("/api/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: file.name, data }),
+    });
+    if (!res.ok) throw new Error(res.error || "上传失败：" + file.name);
+    saved.push(res.file);
+  }
+  if (saved.length) {
+    uploadedFiles = Array.from(new Set(uploadedFiles.concat(saved)));
+    renderUploadedFiles();
+  }
+  // 清空文件框，避免重复上传
+  input.value = "";
+  return saved;
+}
+
+function renderUploadedFiles() {
+  const el = $("uploaded-files");
+  if (!uploadedFiles.length) {
+    el.textContent = "未上传 JSON 文件。";
+    return;
+  }
+  el.textContent = "已就绪：" + uploadedFiles.join("、");
+}
+
+function collectOptions() {
+  const num = (id, fallback) => {
+    const n = parseInt($(id).value, 10);
+    return Number.isFinite(n) ? n : fallback;
+  };
+  return {
+    threads: num("opt-threads", 8),
+    limit: num("opt-limit", 2),
+    skip_same: $("opt-skip-same").checked,
+    desc: $("opt-desc").checked,
+    group: $("opt-group").checked,
+    takeout: $("opt-takeout").checked,
+    files: uploadedFiles.slice(),
+  };
+}
+
 async function submitDownload() {
   const out = $("download-output");
   const urls = $("urls").value
     .split("\n")
     .map((s) => s.trim())
     .filter(Boolean);
-  if (!urls.length) {
-    out.textContent = "请先填写至少一个链接。";
-    return;
-  }
   try {
+    // 先上传新选中的 JSON 文件
+    await uploadJsonFiles(out);
+    const options = collectOptions();
+    if (!urls.length && !options.files.length) {
+      out.textContent = "请填写至少一个链接，或上传一个 JSON 文件。";
+      return;
+    }
+    out.textContent = "正在提交任务...";
     const data = await api("/api/download", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ urls }),
+      body: JSON.stringify({ urls, options }),
     });
     out.textContent = fmt(data);
+    // 提交成功后清空已用过的文件清单与链接框
+    uploadedFiles = [];
+    renderUploadedFiles();
+    $("urls").value = "";
     await refreshTasks();
   } catch (err) {
     out.textContent = "请求失败：" + err;
