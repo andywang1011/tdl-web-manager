@@ -7,10 +7,6 @@ docs/
 downloads/*
 !downloads/.gitkeep
 
-# tdl 二进制与扩展（体积较大，按需放置）
-bin/tdl
-bin/tdl-whoami
-
 # Python 缓存
 __pycache__/
 *.pyc

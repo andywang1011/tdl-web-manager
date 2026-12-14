@@ -41,19 +41,24 @@
 
 - Docker 与 Docker Compose v2
 - 可访问的 Telegram 网络环境（本项目通过代理访问）
-- tdl 官方 CLI 二进制（下文说明放置位置）
+- tdl 官方 CLI 二进制（本仓库已提供，也可自行获取，见下文）
 
 ### 2. 准备 tdl 二进制
 
-本仓库因体积原因不纳入 tdl 二进制，需自行准备并放入 `bin/`：
+`bin/` 目录已随本仓库提供 Linux amd64 版本的 tdl CLI 与 whoami 扩展，克隆仓库后即可直接使用，无需另行下载：
 
-| 文件 | 说明 | 获取方式 |
+| 文件 | 说明 | 上游仓库 |
 |---|---|---|
-| `bin/tdl` | tdl 主程序（Linux amd64） | 从 [iyear/tdl Releases](https://github.com/iyear/tdl/releases) 下载对应平台版本，重命名为 `tdl` |
-| `bin/tdl-whoami` | whoami 扩展，用于查询账号 ID / Username | 从 tdl 扩展渠道获取后放入 `bin/`，账号信息功能依赖此文件 |
+| `bin/tdl` | tdl 主程序（Linux amd64） | [iyear/tdl](https://github.com/iyear/tdl) |
+| `bin/tdl-whoami` | whoami 扩展，用于查询账号 ID / Username | [iyear/tdl-whoami](https://github.com/iyear/tdl-whoami) |
+
+如需更新到最新版本或自行编译，可从上述上游仓库获取：
+
+- **tdl CLI**：从 [iyear/tdl Releases](https://github.com/iyear/tdl/releases) 下载对应平台版本，重命名为 `tdl` 放入 `bin/`
+- **whoami 扩展**：按 [tdl-whoami 文档](https://github.com/iyear/tdl-whoami#installation) 安装（`tdl extension install iyear/tdl-whoami`），将生成的二进制放入 `bin/`
 
 > 二进制需为 Linux 可执行版本；容器启动时会自动补一次可执行权限。
-> 若宿主机为 Windows，请下载 Linux 版本二进制再放入 `bin/`，因为容器运行在 Linux 中。
+> 若宿主机为 Windows，请使用仓库自带的 Linux 版本或自行下载 Linux 版本，因为容器运行在 Linux 中。
 
 ### 3. 配置访问密码
 
@@ -187,7 +192,7 @@ tdl-pyweb/
 ├── Dockerfile                # 镜像构建（python:3.12-alpine）
 ├── .env.example              # 配置样例
 ├── .env                      # 实际配置（含密码，忽略提交）
-├── bin/                      # tdl 二进制（忽略提交）
+├── bin/                      # tdl CLI 与 whoami 扩展二进制（随仓库提供）
 │   ├── tdl
 │   └── tdl-whoami
 ├── data/                     # 会话、任务、日志（忽略提交）
