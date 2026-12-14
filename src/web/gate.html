@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>访问验证 - tdl</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <h1 class="sr-only">访问验证</h1>
+
+  <div class="topbar">
+    <div class="crumb">
+      <span class="root">tdl</span>
+      <span class="sep">/</span>
+      <span class="current">访问验证</span>
+    </div>
+    <div class="topbar-actions">
+      <button id="theme-toggle" type="button" aria-label="切换主题" title="切换主题">
+        <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+        </svg>
+        <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <main class="gate-page">
+    <section class="card gate-card">
+      <div class="card-head"><h2>访问验证</h2></div>
+      <p class="hint" id="gate-hint">本工作台受密码保护，请输入访问密码后继续。</p>
+      <form id="gate-form" novalidate>
+        <div class="row" style="margin-top:0;">
+          <input type="password" id="gate-password" name="password"
+                 placeholder="访问密码" autocomplete="current-password"
+                 aria-label="访问密码" required>
+        </div>
+        <div class="row">
+          <button type="submit" class="primary" id="gate-submit">进入工作台</button>
+        </div>
+      </form>
+      <p class="gate-error" id="gate-error" role="alert" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <script src="/gate.js"></script>
+</body>
+</html>

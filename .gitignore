@@ -1,0 +1,24 @@
+# 会话数据、任务记录与日志
+data/*
+!data/.gitkeep
+docs/
+
+# 下载文件
+downloads/*
+!downloads/.gitkeep
+
+# tdl 二进制与扩展（体积较大，按需放置）
+bin/tdl
+bin/tdl-whoami
+
+# Python 缓存
+__pycache__/
+*.pyc
+
+# 统一备份目录（强制约定：所有备份必须放这里，禁止散落在源码目录）
+# 单文件：文件名._bak_修改主题；整体备份：_backup_需求提要_备份日期时间/
+# 不进版本库，也不进镜像构建
+backup/
+
+# 访问鉴权密码（含明文口令，严禁进版本库；仅提交 .env.example）
+.env

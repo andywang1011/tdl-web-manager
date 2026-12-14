@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>登录 - tdl</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <h1 class="sr-only">Telegram 登录</h1>
+
+  <div class="topbar">
+    <div class="crumb">
+      <span class="root">tdl</span>
+      <span class="sep">/</span>
+      <span class="current">登录</span>
+    </div>
+    <div class="topbar-actions">
+      <span class="topbar-account muted">Telegram 授权</span>
+      <button id="theme-toggle" type="button" aria-label="切换主题" title="切换主题">
+        <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+        </svg>
+        <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <main class="auth-page">
+    <div id="auth-status" class="status-banner" role="status" aria-live="polite">就绪</div>
+
+    <div class="stack">
+      <section class="card" id="mode-section">
+        <div class="card-head"><h2>登录方式</h2></div>
+        <div class="mode-switch" id="mode-buttons">
+          <button id="mode-qr" class="primary">二维码</button>
+          <button id="mode-code" class="secondary">手机号</button>
+        </div>
+        <p class="hint" id="mode-hint" style="margin-top: 12px;">二维码登录：用 Telegram App 扫描下方二维码完成授权。</p>
+        <div class="row">
+          <button id="btn-start" class="primary">启动登录</button>
+        </div>
+      </section>
+
+      <section class="card" id="qr-section">
+        <div class="card-head"><h2>二维码</h2></div>
+        <pre id="qr-output" role="img" aria-label="二维码字符画，可横向滚动查看" tabindex="0">启动二维码登录后自动显示。</pre>
+      </section>
+
+      <section class="card" id="input-section">
+        <div class="card-head"><h2 id="input-title">输入</h2></div>
+        <p class="hint" id="input-hint">按提示填写后提交。</p>
+        <div class="row">
+          <input type="text" id="login-input" placeholder="按提示输入" autocomplete="off">
+          <button id="btn-submit-input" class="primary">提交</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <details>
+          <summary>登录日志</summary>
+          <pre id="login-output">尚未启动登录。</pre>
+        </details>
+      </section>
+    </div>
+  </main>
+
+  <script src="/auth.js"></script>
+  <script src="/login.js"></script>
+</body>
+</html>

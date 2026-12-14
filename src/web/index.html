@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>下载任务 - tdl</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <h1 class="sr-only">下载任务管理</h1>
+
+  <div class="topbar">
+    <div class="crumb">
+      <span class="root">tdl</span>
+      <span class="sep">/</span>
+      <span class="current">下载任务</span>
+    </div>
+    <div class="topbar-actions">
+      <span id="auth-status" class="topbar-account" role="status" aria-live="polite">正在校验...</span>
+      <a href="/login" class="link-btn">重新登录</a>
+      <button id="btn-logout" class="link-btn" type="button" aria-label="退出访问验证">退出</button>
+      <button id="theme-toggle" type="button" aria-label="切换主题" title="切换主题">
+        <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+        </svg>
+        <svg class="theme-icon theme-icon-moon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"></path>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <main class="workspace">
+    <div class="stack" id="main-column">
+      <section class="card" id="tasks-section">
+        <div class="card-head">
+          <h2>任务清单</h2>
+          <div class="tools">
+            <button id="btn-tasks" class="secondary">刷新</button>
+            <label class="inline"><input type="checkbox" id="auto-refresh" checked> 自动刷新</label>
+          </div>
+        </div>
+        <div class="table-scroll" role="region" aria-label="任务清单" tabindex="0">
+          <table>
+            <caption class="sr-only">下载任务列表</caption>
+            <thead>
+              <tr><th scope="col">任务 ID</th><th scope="col">状态</th><th scope="col">进度</th><th scope="col">链接</th><th scope="col">创建时间</th><th scope="col">操作</th></tr>
+            </thead>
+            <tbody id="tasks-body">
+              <tr><td colspan="6">尚无任务。</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="task-detail"></div>
+      </section>
+    </div>
+
+    <div class="stack" id="side-column">
+      <section class="card" id="download-section">
+        <div class="card-head"><h2>提交下载</h2></div>
+        <label for="urls">Telegram 消息链接，每行一个</label>
+        <textarea id="urls" rows="4" placeholder="https://t.me/channel/123"></textarea>
+        <div class="row">
+          <button id="btn-download" class="primary">提交下载</button>
+        </div>
+        <pre id="download-output" role="status" aria-live="polite">尚未提交任务。</pre>
+      </section>
+    </div>
+  </main>
+
+  <script src="/auth.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
