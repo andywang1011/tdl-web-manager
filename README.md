@@ -93,7 +93,7 @@ docker compose logs -f
 
 ### 5. 访问与登录
 
-浏览器打开 <http://127.0.0.1:3001>：
+浏览器打开 <http://127.0.0.1:3000>：
 
 1. 输入 `.env` 中设置的访问密码进入工作台
 2. 进入「账号状态」，若未登录则点击「重新登录」
@@ -110,7 +110,7 @@ docker compose logs -f
 |---|---|---|---|
 | Docker Desktop（Windows/macOS） | bridge | `socks5://host.docker.internal:7899` | 容器内 `127.0.0.1` 指向 VM 自身，必须用 `host.docker.internal` 才能访问宿主机代理 |
 | Linux 原生 Docker | bridge | `socks5://host.docker.internal:7899` | 默认配置即可，compose 已通过 `extra_hosts` 解析 `host.docker.internal` |
-| Linux 原生 Docker | host | `socks5://127.0.0.1:7899` | 容器与宿主机共享网络栈，`127.0.0.1` 即宿主机；需同步删除 `ports`、`extra_hosts` 并将 `TDL_PORT` 改为 `3001` |
+| Linux 原生 Docker | host | `socks5://127.0.0.1:7899` | 容器与宿主机共享网络栈，`127.0.0.1` 即宿主机；需同步删除 `ports`、`extra_hosts` 并将 `TDL_PORT` 改为 `3000` |
 
 > **注意**：Windows Docker Desktop 不支持 host 模式，切勿在其上切换。
 > 修改 `.env` 中的代理地址后需重建容器：`docker compose up -d --force-recreate`。
