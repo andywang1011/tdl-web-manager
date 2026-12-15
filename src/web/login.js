@@ -6,6 +6,7 @@ let currentMode = "qr";
 let pollTimer = null;
 let lastWaiting = null;
 let succeeded = false;
+let stopping = Promise.resolve();  // 串行化 stop 与 start，避免竞态
 
 const PROMPTS = {
   phone: {
@@ -30,7 +31,44 @@ const PROMPTS = {
   },
 };
 
+function resetLoginUI() {
+  if (pollTimer) {
+    clearInterval(pollTimer);
+    pollTimer = null;
+  }
+  lastWaiting = null;
+  succeeded = false;
+  $("btn-start").disabled = false;
+  $("btn-submit-input").disabled = true;
+  $("qr-output").textContent = "启动二维码登录后自动显示。";
+  $("login-output").textContent = "尚未启动登录。";
+  $("login-input").value = "";
+  $("input-title").textContent = "输入";
+  $("input-hint").textContent = "按提示填写后提交。";
+}
+
+async function stopLogin() {
+  stopping = stopping.then(async () => {
+    try {
+      await api("/api/login/stop", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+    } catch (err) {
+      // 停止失败不阻断切换；后端 start_login 本身也会替换旧进程
+    }
+    resetLoginUI();
+  });
+  return stopping;
+}
+
 function setMode(mode) {
+  if (mode !== currentMode) {
+    // 切换登录方式前先停掉旧进程，避免 "login already running"
+    stopLogin();
+    $("auth-status").textContent = "已切换登录方式，请重新启动登录。";
+  }
   currentMode = mode;
   $("mode-qr").className = mode === "qr" ? "primary" : "secondary";
   $("mode-code").className = mode === "code" ? "primary" : "secondary";
@@ -51,6 +89,8 @@ async function api(path, options) {
 }
 
 async function startLogin() {
+  // 等待切换方式触发的 stop 完成，避免旧 stop 清掉刚启动的状态
+  await stopping;
   $("btn-start").disabled = true;
   try {
     const data = await api("/api/login", {

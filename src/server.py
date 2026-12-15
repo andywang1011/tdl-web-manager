@@ -419,6 +419,9 @@ _login_state = {
     "mode": None,  # "qr" 或 "code"
     "exit_code": None,  # 登录进程退出码：0 表示登录成功
     "log_file": str(LOG_DIR / "login.log"),
+    # 登录代际：每次 start/stop 递增。worker 退出时凭代际判断自己是否已被取代，
+    # 避免旧进程退出时写回"未运行/失败"状态，污染刚启动的新登录。
+    "generation": 0,
 }
 _login_master_fd = None  # 伪终端主端，用于向 tdl 发送交互输入（手机号/验证码/2FA）
 _login_proc = None
@@ -430,10 +433,55 @@ def _append_login(text):
         fh.flush()
 
 
-def _login_worker(mode="qr"):
+def _terminate_login(proc, fd):
+    """在锁外终止登录进程并关闭伪终端主端；入参为 None 时跳过。"""
+    if proc is not None:
+        try:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=3)
+        except OSError:
+            pass
+    if fd is not None:
+        try:
+            os.close(fd)
+        except OSError:
+            pass
+
+
+def _stop_login_locked():
+    """在已持有 _lock 的前提下复位登录状态，返回待清理的 (proc, fd)。"""
+    global _login_master_fd, _login_proc
+    proc, fd = _login_proc, _login_master_fd
+    _login_state["generation"] += 1
+    _login_state["running"] = False
+    _login_state["pid"] = None
+    _login_state["mode"] = None
+    # 主动停止不能算成功，否则前端轮询会误判并跳转
+    _login_state["exit_code"] = -1
+    _login_master_fd = None
+    _login_proc = None
+    return proc, fd
+
+
+def stop_login():
+    """停止当前登录进程；幂等，无进程时也返回成功。"""
+    with _lock:
+        proc, fd = _stop_login_locked()
+    _terminate_login(proc, fd)
+    _append_login("\n[login stopped by user]\n")
+    return True, "login stopped"
+
+
+def _login_worker(mode="qr", generation=0):
     """用伪终端运行 tdl login，使其认为连接了真实终端，从而接受交互输入。
 
     mode: "qr" 二维码登录；"code" 手机号 + 验证码登录。
+    generation: 启动时代际；若期间被 stop/重启取代，则不再写回全局状态。
     """
     global _login_master_fd, _login_proc
     cmd = _tdl_base_args() + ["login", "-T", mode]
@@ -453,15 +501,24 @@ def _login_worker(mode="qr"):
         os.close(slave_fd)
         _append_login(f"[spawn-error] {exc}\n")
         with _lock:
-            _login_state["running"] = False
-            _login_state["exit_code"] = -1
+            if _login_state["generation"] == generation:
+                _login_state["running"] = False
+                _login_state["exit_code"] = -1
         return
 
     os.close(slave_fd)
     with _lock:
-        _login_proc = proc
-        _login_master_fd = master_fd
-        _login_state["pid"] = proc.pid
+        # 启动瞬间可能已被 stop（代际已变）：视为失效进程，避免在后台残留
+        if _login_state["generation"] != generation:
+            stale_proc, stale_fd = proc, master_fd
+        else:
+            _login_proc = proc
+            _login_master_fd = master_fd
+            _login_state["pid"] = proc.pid
+            stale_proc, stale_fd = None, None
+    if stale_proc is not None:
+        _terminate_login(stale_proc, stale_fd)
+        return
 
     # survey（tdl 的密码输入库）在读 2FA 密码前会发送 DSR 光标位置查询
     # \x1b[6n，并阻塞等待终端回传 \x1b[row;colR。真实终端会自动应答，
@@ -519,6 +576,9 @@ def _login_worker(mode="qr"):
         pass
     _append_login(f"\n[login process exited: {code}]\n")
     with _lock:
+        # 代际已变说明该进程已被 stop 或新登录取代，不得覆盖新会话状态
+        if _login_state["generation"] != generation:
+            return
         _login_state["running"] = False
         _login_state["pid"] = None
         _login_state["mode"] = None
@@ -531,14 +591,20 @@ def start_login(mode="qr"):
     if mode not in ("qr", "code"):
         return False, "invalid login mode"
     with _lock:
+        # 切换登录方式时替换旧进程，而不是拒绝启动
+        old_proc, old_fd = (None, None)
         if _login_state["running"]:
-            return False, "login already running"
+            old_proc, old_fd = _stop_login_locked()
+        generation = _login_state["generation"]
         open(_login_state["log_file"], "w", encoding="utf-8").close()
         _login_state["running"] = True
         _login_state["started_at"] = _now()
         _login_state["mode"] = mode
         _login_state["exit_code"] = None
-    thread = threading.Thread(target=_login_worker, args=(mode,), daemon=True)
+    _terminate_login(old_proc, old_fd)
+    thread = threading.Thread(
+        target=_login_worker, args=(mode, generation), daemon=True
+    )
     thread.start()
     return True, "login started"
 
@@ -1117,6 +1183,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(mode, str):
                 mode = "qr"
             ok, msg = start_login(mode.strip().lower())
+            self._send(200 if ok else 409, {"ok": ok, "message": msg})
+            return
+        if path == "/api/login/stop":
+            ok, msg = stop_login()
             self._send(200 if ok else 409, {"ok": ok, "message": msg})
             return
         if path in ("/api/login/2fa", "/api/login/input"):
