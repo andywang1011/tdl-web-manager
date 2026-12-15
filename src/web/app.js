@@ -169,16 +169,23 @@ const STATUS_LABELS = {
   interrupted: "已中断",
 };
 
-function statusCell(status) {
+function statusCell(task) {
+  const status = task.status;
   const raw = String(status == null ? "" : status);
   const known = Object.prototype.hasOwnProperty.call(STATUS_LABELS, raw);
   const label = known ? STATUS_LABELS[raw] : raw;
   const cls = /^[a-z]+$/.test(raw) ? raw : "pending";
-  return (
+  let html =
     '<span class="status-badge status-' + escapeAttr(cls) + '">' +
     escapeHtml(label || "—") +
-    "</span>"
-  );
+    "</span>";
+  // 失败任务附带简短错误码（如 CHAT_ID_INVALID），完整错误仍在详情日志中
+  if (raw === "failed" && task.error_code) {
+    html += '<span class="status-error-code" title="' +
+      escapeAttr(String(task.error_code)) + '">' +
+      escapeHtml(String(task.error_code)) + "</span>";
+  }
+  return html;
 }
 
 // 把后端 progress 渲染成进度条 + 速度/剩余时间摘要
@@ -233,7 +240,7 @@ async function refreshTasks() {
           '" aria-expanded="' + (currentDetailId === id ? "true" : "false") +
           '" aria-controls="task-detail">' + escapeHtml(shortId) + "</button>" +
           "</td>" +
-          '<td data-label="状态">' + statusCell(t.status) + "</td>" +
+          '<td data-label="状态">' + statusCell(t) + "</td>" +
           '<td data-label="进度">' + progressCell(t) + "</td>" +
           '<td class="mono" data-label="链接" title="' + escapeAttr(fullUrls) +
           '"><span class="task-url">' + urls + "</span></td>" +

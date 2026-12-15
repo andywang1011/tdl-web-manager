@@ -1,25 +1,25 @@
 services:
   tdl-pyweb:
-    # 镜像来源：Docker Hub latest，always 确保每次 up 拉取最新
+# 镜像来源：Docker Hub latest，always 确保每次 up 拉取最新
     image: andywall85/tdl-web-manager:latest
     pull_policy: always
     container_name: tdl-pyweb-hub
     restart: unless-stopped
-	network_mode: host
+    network_mode: host
     volumes:
-      # tdl 二进制(必须)：可写挂载，启动时由 command 自动补可执行位
+# tdl 二进制(必须)：可写挂载，启动时由 command 自动补可执行位
       - ./bin/tdl:/usr/local/bin/tdl
 
-      # whoami 扩展(必须)：同上，账号查询与登录状态判定依赖
+# whoami 扩展(必须)：同上，账号查询与登录状态判定依赖
       - ./bin/tdl-whoami:/root/.tdl/extensions/tdl-whoami/tdl-whoami
 
-      # 会话/任务/日志目录
+# 会话/任务/日志目录
       - ./data:/app/data
 
-      # 下载目录
+# 下载目录
       - ./downloads:/app/downloads
 
-    # 启动入口：两个二进制可执行位(写回宿主机)，再拉起服务
+# 启动入口：两个二进制可执行位(写回宿主机)，再拉起服务
     command:
       - /bin/sh
       - -c
@@ -36,18 +36,18 @@ services:
       TDL_WEB_DIR: /app/web
       TDL_NAMESPACE: default
 
-      # 访问密码(必须)：从 .env 读取，未设置则拒绝启动
+# 访问密码(必须)：从 .env 读取，未设置则拒绝启动
       TDL_AUTH_PASSWORD: ${TDL_AUTH_PASSWORD:?请先在 .env 中设置 TDL_AUTH_PASSWORD}
-      # 会话超时(秒)：默认 3600(60分钟)，登录起算，到期需重新输入密码
+# 会话超时(秒)：默认 3600(60分钟)，登录起算，到期需重新输入密码
       TDL_AUTH_SESSION_TTL: ${TDL_AUTH_SESSION_TTL:-3600}
-      # Cookie Secure：HTTPS 反代设 1，纯 HTTP 保持 0
+# Cookie Secure：HTTPS 反代设 1，纯 HTTP 保持 0
       TDL_COOKIE_SECURE: ${TDL_COOKIE_SECURE:-0}
-      # CSRF Origin 校验：默认 1 拒绝跨站 Origin
+# CSRF Origin 校验：默认 1 拒绝跨站 Origin
       TDL_CSRF_ORIGIN_CHECK: ${TDL_CSRF_ORIGIN_CHECK:-1}
 
-      # 代理地址：bridge 模式走宿主机代理；Linux 可改用独立变量 TDL_PROXY_HOST
+# 代理地址：bridge 模式走宿主机代理；Linux 可改用独立变量 TDL_PROXY_HOST
       TDL_PROXY: ${TDL_PROXY:-socks5://host.docker.internal:7899}
 
-    # host.docker.internal 解析：bridge 模式需要，Linux 可保留(不影响)
+# host.docker.internal 解析：bridge 模式需要，Linux 可保留(不影响)
     extra_hosts:
       - "host.docker.internal:host-gateway"

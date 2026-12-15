@@ -9,21 +9,21 @@ services:
     ports:
       - "127.0.0.1:3001:3000"
     volumes:
-      # 代码(非必须·热加载)：镜像已内置，映射仅为改码后 restart 生效
+# 代码(非必须·热加载)：镜像已内置，映射仅为改码后 restart 生效
       - ./src:/app
 
-      # tdl 二进制(必须)：实际执行的 CLI，体积考虑不内置，宿主机提供
+# tdl 二进制(必须)：实际执行的 CLI，体积考虑不内置，宿主机提供
       - ./bin/tdl:/usr/local/bin/tdl:ro
 
-      # whoami 扩展(必须) ID/Username 查询依赖，宿主机提供
+# whoami 扩展(必须) ID/Username 查询依赖，宿主机提供
       - ./bin/tdl-whoami:/root/.tdl/extensions/tdl-whoami/tdl-whoami:ro
 
-      # 会话/任务/日志(必须)：重建容器免扫码、任务历史与日志不丢失
+# 会话/任务/日志(必须)：重建容器免扫码、任务历史与日志不丢失
       - ./data:/app/data
-      
-      # 下载目录(必须)：真实文件落盘宿主机，便于取用与长期保存
+
+# 下载目录(必须)：真实文件落盘宿主机，便于取用与长期保存
       - ./downloads:/app/downloads
-    
+
     environment:
       TDL_PORT: "3000"
       TDL_BIN: /usr/local/bin/tdl
@@ -32,18 +32,18 @@ services:
       TDL_WEB_DIR: /app/web
       TDL_NAMESPACE: default
 
-      # 访问密码(必须)：从 .env 读取，未设置则拒绝启动；用法见 .env.example
+# 访问密码(必须)：从 .env 读取，未设置则拒绝启动；用法见 .env.example
       TDL_AUTH_PASSWORD: ${TDL_AUTH_PASSWORD:?请先在 .env 中设置 TDL_AUTH_PASSWORD}
-      # 会话超时(秒)：默认 3600(60分钟)，登录起算，到期需重新输入密码
+# 会话超时(秒)：默认 3600(60分钟)，登录起算，到期需重新输入密码
       TDL_AUTH_SESSION_TTL: ${TDL_AUTH_SESSION_TTL:-3600}
-      # Cookie Secure：HTTPS 反代设 1，纯 HTTP 保持 0(设 1 浏览器不回传 Cookie)
+# Cookie Secure：HTTPS 反代设 1，纯 HTTP 保持 0(设 1 浏览器不回传 Cookie)
       TDL_COOKIE_SECURE: ${TDL_COOKIE_SECURE:-0}
-      # CSRF Origin 校验：默认 1 拒绝跨站 Origin，兼容特殊客户端可设 0
+# CSRF Origin 校验：默认 1 拒绝跨站 Origin，兼容特殊客户端可设 0
       TDL_CSRF_ORIGIN_CHECK: ${TDL_CSRF_ORIGIN_CHECK:-1}
 
-      # 代理地址：从 .env 注入，缺省回退 socks5://host.docker.internal:7899，说明见 .env.example
+# 代理地址：从 .env 注入，缺省回退 socks5://host.docker.internal:7899，说明见 .env.example
       TDL_PROXY: ${TDL_PROXY:-socks5://host.docker.internal:7899}
-    
-    # host.docker.internal 解析：仅 bridge 模式需要，Linux host 模式可删
+
+# host.docker.internal 解析：仅 bridge 模式需要，Linux host 模式可删
     extra_hosts:
       - "host.docker.internal:host-gateway"

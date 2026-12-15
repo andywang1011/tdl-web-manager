@@ -215,6 +215,9 @@ def _tdl_base_args():
 #   done 行：  ... done! [313.98 MB in 26.264s; 11.92 MB/s]
 # 注意：进度可能同时存在多个文件（多 URL 并发），因此按“名称”分别记录。
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+# tdl/Telegram RPC 失败时输出 "rpc error code <num>: <CODE>"（如 CHAT_ID_INVALID）。
+# 提取其中的错误码，供任务列表做简短提示；完整错误仍保留在日志中。
+RPC_ERROR_RE = re.compile(r"rpc error code\s+\d+:\s*([A-Z][A-Z0-9_]*)")
 # 匹配 "名称 ~ ...  98.7% [...] [310.00 MB in 25.845s; 11.99 MB/s]" 或 "... done! [...]"
 PROGRESS_RE = re.compile(
     r"(?P<name>.+?)\s*~\s*\.\.\.\s*"
@@ -349,13 +352,60 @@ def check_session_files():
     return files
 
 
+# 最近一次 whoami 成功时缓存的账号信息。下载任务持有 bolt 独占锁期间
+# whoami 无法执行，降级判定需要用它维持顶栏账号展示。
+_last_good_account = None
+# 判定"有下载任务"时允许的最大数据年龄（秒）：任务在这段时间内被更新过，
+# 且未完成/未取消，才认为会话仍然有效。
+_ACTIVE_TASK_MAX_AGE = 600
+
+
+def _has_active_download():
+    """是否存在近期仍在推进的下载任务。
+
+    下载 worker 一旦启动就会持有 bolt 独占锁直到进程结束；若存在这样的任务，
+    说明会话在任务启动时刻是有效的。用 started_at/finished_at 与进度更新时间
+    判断任务是否仍在运行，避免把早已结束的残留任务当作有效凭证。
+    """
+    now = _now()
+    now_dt = None
+    try:
+        now_dt = datetime.fromisoformat(now)
+    except ValueError:
+        now_dt = None
+
+    def _recent(ts):
+        if not ts or now_dt is None:
+            return False
+        try:
+            delta = (now_dt - datetime.fromisoformat(ts)).total_seconds()
+        except ValueError:
+            return False
+        return 0 <= delta <= _ACTIVE_TASK_MAX_AGE
+
+    with _lock:
+        for task in _tasks.values():
+            if task.get("status") != "running":
+                continue
+            progress_at = (task.get("progress") or {}).get("updated_at")
+            # 有进度更新用它，否则退回 started_at；两者都过旧则不算活跃。
+            if _recent(progress_at) or _recent(task.get("started_at")):
+                return True
+    return False
+
+
 def get_account(timeout=20):
     """实时查询当前会话的账号信息（ID/Username/姓名）。
 
     通过 tdl 官方 whoami 扩展调用 gotd 的 Self()，等价于
     users.getUsers([inputUserSelf])，直接读取当前会话，不依赖登录日志或
     持久化文件：会话失效时 whoami 报错，此处返回 authorized=False。
+
+    例外：下载任务持有 bolt 独占锁时，whoami 会因锁冲突失败。若此时确有
+    活跃下载任务，则据任务状态判定会话有效，返回缓存账号信息并附带
+    source=active_task，避免下载中刷新页面被误判为未登录。
     """
+    global _last_good_account
     cmd = _tdl_base_args() + ["whoami", "-v"]
     try:
         proc = subprocess.run(
@@ -373,6 +423,14 @@ def get_account(timeout=20):
 
     if proc.returncode != 0:
         detail = (proc.stdout or "").strip()[:1000]
+        # 锁冲突降级：下载任务持有 bolt 独占锁时 whoami 必然失败。
+        # 仅当确有活跃下载任务时才放行，且要求错误文本确为锁冲突，避免
+        # 把真正的会话失效（unauthorized）误判为已登录。
+        lock_conflict = "used by another process" in detail.lower()
+        if lock_conflict and _has_active_download():
+            fallback = dict(_last_good_account) if _last_good_account else {}
+            fallback.update({"authorized": True, "source": "active_task"})
+            return fallback
         # 未授权是会话失效的信号，统一标记为未登录
         return {"authorized": False, "error": detail or f"exit code {proc.returncode}"}
 
@@ -398,7 +456,7 @@ def get_account(timeout=20):
     except ValueError as exc:
         return {"authorized": False, "error": f"parse whoami JSON: {exc}"}
 
-    return {
+    account = {
         "authorized": True,
         "id": user.get("ID"),
         "username": user.get("Username") or None,
@@ -407,6 +465,8 @@ def get_account(timeout=20):
         "is_bot": bool(user.get("Bot")),
         "namespace": NAMESPACE,
     }
+    _last_good_account = account
+    return account
 
 
 # ---------------------------------------------------------------------------
@@ -761,6 +821,7 @@ def create_task(urls, options=None):
         "started_at": None,
         "finished_at": None,
         "error": None,
+        "error_code": None,  # 从日志提取的简短错误码（如 CHAT_ID_INVALID）
         "log_file": str(log_file),
         "progress": {"items": {}, "updated_at": None},
     }
@@ -783,6 +844,11 @@ def create_task(urls, options=None):
             if parsed:
                 task["progress"]["items"][parsed["name"]] = parsed
                 task["progress"]["updated_at"] = _now()
+            # 捕获首个 RPC 错误码，供前端列表简短提示；不覆盖具体 error 描述。
+            if not task.get("error_code"):
+                matched = RPC_ERROR_RE.search(text)
+                if matched:
+                    task["error_code"] = matched.group(1)
 
     def worker():
         with _lock:

@@ -257,6 +257,15 @@ td.mono {
 .status-pending { color: var(--warning); background: var(--warning-soft); border-color: var(--warning); }
 .status-running { color: var(--primary); background: var(--primary-soft); border-color: var(--primary); }
 .status-failed, .status-interrupted { color: var(--error); background: var(--error-soft); border-color: var(--error); }
+/* 失败任务的简短错误码：小号等宽字，跟在状态徽标后 */
+.status-error-code {
+  display: inline-block; margin-left: 6px; padding: 1px 6px;
+  border-radius: var(--radius-badge);
+  font-size: 10px; font-variant-numeric: tabular-nums;
+  color: var(--error); background: var(--error-soft);
+  max-width: 160px; overflow: hidden; text-overflow: ellipsis;
+  vertical-align: middle;
+}
 
 a.link-btn, .link-btn {
   display: inline-flex; align-items: center; justify-content: center;
